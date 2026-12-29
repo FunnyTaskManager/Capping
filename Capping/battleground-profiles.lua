@@ -2,22 +2,22 @@ local Capping = Capping
 local L = Capping.locale
 local format, floor, min, max = string.format, math.floor, math.min, math.max
 local profiles = {
-    { key = "av", id = 1, area = 402, map = "AlteracValley", name = "Alterac Valley", legacy = "StartAV", capture = 240 },
-    { key = "wsg", id = 2, area = 444, map = "WarsongGulch", name = "Warsong Gulch", flags = true, flagRespawn = 23, limit = 900, flagSpells = {23335, 23333}, stackSpell = 318062 },
-    { key = "ab", id = 3, area = 462, map = "ArathiBasin", name = "Arathi Basin", capture = 60, rates = {10/12, 10/9, 10/6, 10/3, 30} },
-    { key = "eots", id = 7, area = 483, map = "NetherstormArena", name = "Eye of the Storm", legacy = "StartEotS", rates = {0.5, 1, 2.5, 5}, flagRespawn = 8 },
-    { key = "sa", id = 9, area = 513, map = "StrandoftheAncients", name = "Strand of the Ancients", round = true },
-    { key = "ioc", id = 30, area = 541, map = "IsleofConquest", name = "Isle of Conquest", legacy = "StartIoC", capture = 60 },
-    { key = "tp", id = 57, area = 933, map = "TwinPeaks", name = "Twin Peaks", flags = true, flagRespawn = 15, limit = 900, flagSpells = {313669, 313670}, pressure = {300, 600} },
-    { key = "bfg", id = 18, area = 916, map = "gilneasbattleground2", name = "The Battle for Gilneas", capture = 60, rates = {10/9, 10/3, 30} },
-    { key = "sv", id = 31, area = 611, map = "Battleground01", name = "Slavery Valley", capture = 60, boss = true },
-    { key = "sm", id = 12, area = 861, map = "STVDiamondMineBG", name = "Silvershard Mines", carts = true, empirical = true },
-    { key = "kt", id = 19, area = 917, map = "templeofkotmogu", name = "Temple of Kotmogu", orbs = true, empirical = true },
-    { key = "ca", id = 20, area = 918, map = "TempleCity", name = "Temple City of Ala'washte", flags = true, flagRespawn = 10, flagSpells = {311055, 311056}, pressure = {600, 900}, empirical = true, sandstorm = true },
-    { key = "avb", id = 58, area = 963, map = "alteracblitz", name = "Alterac Valley Blitz", capture = 90 },
-    { key = "abw", id = 59, area = 958, map = "arathibasinwinter", name = "Winter Arathi Basin", capture = 60, rates = {10/12, 10/9, 10/6, 10/3, 30}, blizzard = true, brawl = true },
-    { key = "tmf", id = 61, area = 960, name = "The Magnificent Five", flags = true, flagRespawn = 23, limit = 900, flagSpells = {23335, 23333}, stackSpell = 318062, brawl = true },
-    { key = "gl", id = 62, area = 961, name = "Gravity Lapse", legacy = "StartEotS", rates = {0.5, 1, 2.5, 5}, flagRespawn = 8, gravity = true, brawl = true },
+    { key = "av", id = 1, area = 401, map = "AlteracValley", name = "Alterac Valley", legacy = "StartAV", capture = 240 },
+    { key = "wsg", id = 2, area = 443, map = "WarsongGulch", name = "Warsong Gulch", flags = true, flagRespawn = 23, limit = 900, flagSpells = {23335, 23333}, stackSpell = 318062 },
+    { key = "ab", id = 3, area = 461, map = "ArathiBasin", name = "Arathi Basin", capture = 60, rates = {10/12, 10/9, 10/6, 10/3, 30} },
+    { key = "eots", id = 7, area = 482, map = "NetherstormArena", name = "Eye of the Storm", legacy = "StartEotS", rates = {0.5, 1, 2.5, 5}, flagRespawn = 8 },
+    { key = "sa", id = 9, area = 512, map = "StrandoftheAncients", name = "Strand of the Ancients", round = true },
+    { key = "ioc", id = 30, area = 540, map = "IsleofConquest", name = "Isle of Conquest", legacy = "StartIoC", capture = 60 },
+    { key = "tp", id = 57, area = 932, map = "TwinPeaks", name = "Twin Peaks", flags = true, flagRespawn = 15, limit = 900, flagSpells = {313669, 313670}, pressure = {300, 600} },
+    { key = "bfg", id = 18, area = 915, map = "gilneasbattleground2", name = "The Battle for Gilneas", capture = 60, rates = {10/9, 10/3, 30} },
+    { key = "sv", id = 31, area = 610, map = "Battleground01", name = "Slavery Valley", capture = 60, boss = true },
+    { key = "sm", id = 12, area = 860, map = "STVDiamondMineBG", name = "Silvershard Mines", carts = true, empirical = true },
+    { key = "kt", id = 19, area = 916, map = "templeofkotmogu", name = "Temple of Kotmogu", orbs = true, empirical = true },
+    { key = "ca", id = 20, area = 917, map = "TempleCity", name = "Temple City of Ala'washte", flags = true, flagRespawn = 10, flagSpells = {311055, 311056}, pressure = {600, 900}, empirical = true, sandstorm = true },
+    { key = "avb", id = 58, area = 962, map = "alteracblitz", name = "Alterac Valley Blitz", capture = 90 },
+    { key = "abw", id = 59, area = 957, map = "arathibasinwinter", name = "Winter Arathi Basin", capture = 60, rates = {10/12, 10/9, 10/6, 10/3, 30}, blizzard = true, brawl = true },
+    { key = "tmf", id = 61, area = 959, name = "The Magnificent Five", flags = true, flagRespawn = 23, limit = 900, flagSpells = {23335, 23333}, stackSpell = 318062, brawl = true },
+    { key = "gl", id = 62, area = 960, name = "Gravity Lapse", legacy = "StartEotS", rates = {0.5, 1, 2.5, 5}, flagRespawn = 8, gravity = true, brawl = true },
 }
 Capping.battlegroundProfiles = profiles
 Capping.battlegroundOptions = {}
@@ -30,7 +30,7 @@ for _, profile in ipairs(profiles) do
     end
 end
 
-local state, panel, eventFrame, BattleStarted, targetsQueued
+local state, panel, eventFrame, BattleStarted
 local buttons = {}
 local icon = "Interface\\Icons\\INV_Misc_PocketWatch_01"
 local flagIcon = "Interface\\Icons\\INV_BannerPVP_01"
@@ -41,13 +41,19 @@ local factionNames = { _G.FACTION_ALLIANCE or "Alliance", _G.FACTION_HORDE or "H
 local colors = { "alliance", "horde" }
 
 local function Clean(text)
-    text = (text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    if type(text) ~= "string" then return "" end
+    text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "")
     return (text:gsub("|H.-|h(.-)|h", "%1"))
 end
 
 local function Numbers(text)
     local numbers = {}
-    for value in Clean(text):gmatch("%d+") do numbers[#numbers + 1] = tonumber(value) end
+    text = Clean(text):gsub("\194\160", " "):gsub("\226\128\175", " "):gsub("\226\128\137", " ")
+    local count
+    repeat
+        text, count = text:gsub("(%d) (%d%d%d)%f[%D]", "%1%2")
+    until count == 0
+    for value in text:gmatch("%d+") do numbers[#numbers + 1] = tonumber(value) end
     return numbers
 end
 
@@ -60,7 +66,7 @@ local function Faction(unit)
 end
 
 local function NewState(profile)
-    return { profile = profile, nodes = {}, holders = {}, scores = {}, samples = {{}, {}}, carts = {}, orbs = {}, bars = {}, ticks = {}, knownFlags = {} }
+    return { profile = profile, nodes = {}, holders = {}, scores = {}, samples = {{}, {}}, carts = {}, orbs = {}, storedOrbs = {}, bars = {}, ticks = {}, knownFlags = {} }
 end
 
 function Capping:InitBattlegroundDefaults()
@@ -71,12 +77,11 @@ function Capping:InitBattlegroundDefaults()
 end
 
 function Capping:GetBattlegroundProfile()
-    local area = GetCurrentMapAreaID and GetCurrentMapAreaID()
+    local area = C_Map.GetBestMapForUnit("player")
     if byArea[area] then return byArea[area] end
-    if C_BattlefieldQueue and C_BattlefieldQueue.GetActiveBattlegroundTypeID then
-        local profile = byID[C_BattlefieldQueue.GetActiveBattlegroundTypeID()]
-        if profile then return profile end
-    end
+    local active = C_BattlefieldQueue.GetActiveBattlegroundTypeID()
+    if byID[active] then return byID[active] end
+    if not area and byArea[GetCurrentMapAreaID()] then return byArea[GetCurrentMapAreaID()] end
     return byMap[GetMapInfo()]
 end
 
@@ -117,13 +122,11 @@ local function SetInfo(lines)
 end
 
 local function ApplyTargets()
-    targetsQueued = nil
     if panel then PlaceButtons() end
     for _, button in ipairs(buttons) do
         local holder = state and state.holders[button.index]
-        button:SetAttribute("macrotext", holder and holder.name and "/targetexact "..holder.name or "")
-        button:SetAlpha(1)
-        if holder and holder.name then button:Show() else button:Hide() end
+        button.faction = holder and (holder.faction == 1 and "Alliance" or "Horde")
+        Capping:SetCarrierTarget(button, holder and holder.name)
     end
 end
 
@@ -141,33 +144,27 @@ local function CreatePanel()
             if not state or not IsControlKeyDown() then return end
             local holder = state.holders[this.index]
             if holder and holder.name then
-                SendChatMessage(format(L["Flag carrier: %s"], holder.name), "BATTLEGROUND")
+                SendChatMessage(format(L["Flag carrier: %s"], holder.name), "INSTANCE_CHAT")
             end
         end)
         button.index = i
-        button.text = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        button.text = button.display:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         button.text:SetAllPoints()
         button.text:SetJustifyH("LEFT")
-        button:Hide()
         buttons[i] = button
     end
 end
 
 local function Holder(index, name, faction)
     if not state then return end
-    name = name and Clean(name)
+    name = Capping:CarrierName(name)
     local previous = state.holders[index]
     if previous and previous.name == name and previous.faction == faction then return end
     state.holders[index] = name and {name = name, faction = faction, observed = GetTime()} or nil
     if buttons[index] then
-        buttons[index].car = name
+        Capping:SetCarrierTarget(buttons[index], name)
         buttons[index].faction = faction == 1 and "Alliance" or "Horde"
-        buttons[index]:SetAlpha(InCombatLockdown() and 0.6 or 1)
         buttons[index].text:SetText(name or "")
-    end
-    if not targetsQueued then
-        targetsQueued = true
-        Capping:CheckCombat(ApplyTargets)
     end
 end
 
@@ -192,8 +189,9 @@ end
 local function ScanNodes(lines)
     if not state or state.profile.legacy then return end
     local profile = state.profile
-    for i = 1, GetNumMapLandmarks() do
-        local name, _, texture = GetMapLandmarkInfo(i)
+    local area = C_Map.GetBestMapForUnit("player") or profile.area
+    for i = 1, GetNumMapLandmarks(area) do
+        local name, _, texture = GetMapLandmarkInfo(i, area)
         if name then
             if profile.capture then
                 local old = state.nodes[name]
@@ -216,8 +214,9 @@ local function ReadScores(lines)
     local profile, scores = state.profile, {}
     local timerFound, bossFound = false, false
     for i = 1, GetNumWorldStateUI() do
-        local uiType, _, text, texture, _, _, _, extended = GetWorldStateUIInfo(i)
-        if uiType == 0 and extended ~= "CAPTUREPOINT" and text and text ~= "" then
+        local uiType, active, hidden, text, texture, _, _, _, extended = GetWorldStateUIInfo(i)
+        if uiType == 0 and (active == true or type(active) == "number" and active > 0) and (not hidden or hidden == 0)
+            and extended ~= "CAPTUREPOINT" and type(text) == "string" and text ~= "" and (not texture or type(texture) == "string") then
             local values = Numbers(text)
             local faction = texture and (texture:find("Alliance") and 1 or texture:find("Horde") and 2)
             if faction and #values > 0 then
@@ -237,14 +236,21 @@ local function ReadScores(lines)
                 end
                 timerFound = true
             elseif profile.boss and #values == 2 and texture and texture:find("SkullBones") then
+                state.wardenUntil = nil
                 Sync(L["Warden Gedelborn"], 300, values[1] * 60 + values[2])
                 bossFound = true
             end
         end
     end
-    if profile.boss and not bossFound then Stop(L["Warden Gedelborn"]) end
+    if profile.boss then
+        state.wardenFromUI = bossFound
+        if not bossFound and (not state.wardenUntil or GetTime() >= state.wardenUntil) then
+            state.wardenUntil = nil
+            Stop(L["Warden Gedelborn"])
+        end
+    end
     if profile.round and not timerFound then Stop(L["Round ends"]) end
-    if not scores[1] or not scores[2] then return end
+    if not scores[1] or not scores[2] then Stop("EstFinal") return end
     state.scores = scores
     lines[#lines + 1] = format(L["Score: %d - %d"], scores[1].value, scores[2].value)
     if scores[1].bases and scores[2].bases then
@@ -288,8 +294,10 @@ local function ScanHolders()
     local spells = state.profile.orbs and orbSpells or state.profile.flagSpells
     local units = {"player", "target", "focus", "mouseover"}
     local confirmed, missing = {}, {}
-    for i = 1, GetNumRaidMembers() do
-        units[#units + 1], units[#units + 2] = "raid"..i, "raid"..i.."target"
+    local raid = IsInRaid()
+    for i = 1, raid and GetNumGroupMembers() or GetNumSubgroupMembers() do
+        local token = (raid and "raid" or "party")..i
+        units[#units + 1], units[#units + 2] = token, token.."target"
     end
     for _, unit in ipairs(units) do
         if UnitExists(unit) then
@@ -341,12 +349,51 @@ local function ScanHolders()
     end
 end
 
+local function SetTracks(east, north)
+    state.tracks = format(L["Eastern track: %s; Northern track: %s"], L[east and "Right" or "Left"], L[north and "Right" or "Left"])
+end
+
+local function SetOrb(index, faction)
+    if faction ~= -1 and faction ~= 0 and faction ~= 1 then return end
+    state.orbs[index] = faction == 0 and 1 or faction == 1 and 2 or nil
+    local holder = state.holders[index]
+    if holder and holder.faction ~= state.orbs[index] then Holder(index) end
+end
+
+local function ReadObjectives()
+    if not C_GlobalStorage or not C_GlobalStorage.GetVar then return end
+    if state.profile.carts then
+        local carts = C_GlobalStorage.GetVar("ASMSG_BG_SM_CART_STATES")
+        if carts then
+            for i = 1, 3 do
+                local cart = carts[_G["MINECART"..i]]
+                if cart then
+                    state.carts[i] = cart[2] == "Minecart Blue" and 1 or cart[2] == "Minecart Red" and 2 or nil
+                end
+            end
+        end
+        local tracks = C_GlobalStorage.GetVar("ASMSG_BG_SM_TRACK_STATES")
+        if tracks then SetTracks(tracks.lineID2 == 4, tracks.lineID1 == 1) end
+    elseif state.profile.orbs then
+        local orbs = C_GlobalStorage.GetVar("ASMSG_BG_KT_ORB_STATE")
+        if orbs then
+            for i = 1, 4 do
+                if orbs[i] and orbs[i] ~= state.storedOrbs[i] then
+                    state.storedOrbs[i] = orbs[i]
+                    SetOrb(i, orbs[i])
+                end
+            end
+        end
+    end
+end
+
 local function Update()
     if not state then return end
     if GetBattlefieldWinner() ~= nil then Capping:ResetAll() return end
     local lines = {L[state.profile.name] or state.profile.name}
     ReadScores(lines)
     ScanNodes(lines)
+    ReadObjectives()
     ScanHolders()
     if state.profile.carts then
         for i = 1, 3 do lines[#lines + 1] = L[cartNames[i]]..": "..(state.carts[i] and factionNames[state.carts[i]] or L["Neutral"]) end
@@ -417,7 +464,14 @@ end
 
 local function FlagMessage(text)
     if not state or not state.profile.flags then return end
-    local owner = (text:find("Альянса", 1, true) or text:find("Alliance", 1, true)) and 1 or (text:find("Орды", 1, true) or text:find("Horde", 1, true)) and 2
+    local object = text:gsub("[A-Z]", string.lower):gsub("Флаг", "флаг")
+    local owner = (object:find("флаг Альянса", 1, true) or object:find("alliance flag", 1, true)) and 1
+        or (object:find("флаг Орды", 1, true) or object:find("horde flag", 1, true)) and 2
+    if not owner then
+        local alliance = object:find("Альянса", 1, true) or object:find("alliance", 1, true)
+        local horde = object:find("Орды", 1, true) or object:find("horde", 1, true)
+        if alliance and not horde then owner = 1 elseif horde and not alliance then owner = 2 end
+    end
     if not owner then
         if text:find("Флаги возвращены", 1, true) or text:find("flags are now placed", 1, true) then
             Holder(1) Holder(2)
@@ -431,12 +485,11 @@ local function FlagMessage(text)
         return
     end
     local faction = owner == 1 and 2 or 1
-    local name = text:match("^(.+) несет флаг") or text:match("^Флаг Альянса у (.+)!") or text:match("was picked up by (.+)!")
+    local name = text:match("^(.+) несет флаг") or text:match("^(.+) несёт флаг") or text:match("^Флаг .- у (.+)!") or text:match("was picked up by (.+)!")
     if state.profile.sandstorm then name = name or text:match("^(.+) захватывает флаг") or text:match("^(.+) has taken the .+ flag!") end
     local returning = format(L["Flag returns: %s"], factionNames[owner])
     local respawning = format(L["Flag respawns: %s"], factionNames[owner])
     if name then
-        name = name:gsub("^|3%-1%((.-)%)$", "%1")
         Holder(faction, name, faction)
         Stop(returning) Stop(respawning)
         state.knownFlags[owner] = true
@@ -467,27 +520,48 @@ local function FlagMessage(text)
     end
 end
 
+local orbColors = {{"фиолет", "purple"}, {"оранж", "orange"}, {"зелен", "green"}, {"син", "blue", "голуб"}}
 local function OrbMessage(text, faction)
     if not state or not state.profile.orbs then return end
-    local patterns = {{"фиолет", "Purple"}, {"оранж", "Orange"}, {"зелен", "Green"}, {"син", "Blue", "голуб"}}
-    local lower = text:gsub("ё", "е"):gsub("Ё", "Е"):gsub("Фиолет", "фиолет"):gsub("Оранж", "оранж"):gsub("Зелен", "зелен"):gsub("Син", "син"):gsub("Голуб", "голуб")
-    for i, words in ipairs(patterns) do
-        if lower:find(words[1], 1, true) or text:find(words[2], 1, true) or (words[3] and lower:find(words[3], 1, true)) then
-            local name = text:match("^(.+) захватывает") or text:match("^(.+) has taken")
-            Holder(i, name, faction)
-            state.orbs[i] = name and faction or nil
+    local name, object = text:match("^(.+) захватывает (.+)$")
+    if not name then name, object = text:match("^(.+) has taken (.+)$") end
+    if not name then
+        if not (text:find("роняет") or text:find("потер") or text:find("возвращ") or text:find("вернул")
+            or text:find("drop") or text:find("return") or text:find("reset")) then return end
+        object = text
+    end
+    object = object:gsub("[A-Z]", string.lower):gsub("ё", "е"):gsub("Ё", "Е"):gsub("Фиолет", "фиолет"):gsub("Оранж", "оранж")
+        :gsub("Зелен", "зелен"):gsub("Син", "син"):gsub("Голуб", "голуб"):gsub("Сфер", "сфер")
+    local index
+    for i, words in ipairs(orbColors) do
+        if object:find(words[1].."%S*%s+сфер") or object:find(words[2].."%s+orb") or words[3] and object:find(words[3].."%S*%s+сфер") then
+            if index then return end
+            index = i
         end
     end
+    if not index then return end
+    Holder(index, name, faction)
+    state.orbs[index] = name and faction or nil
 end
 
 local function Message(event, message)
     if not state then return end
     local text = Clean(message)
+    if state.waitingForEye and event ~= "CHAT_MSG_BG_SYSTEM_NEUTRAL" then
+        local name = Capping:GetEotSFlagChange(text)
+        if name ~= nil then
+            state.eyePickup = name and {text = text, handler = event == "CHAT_MSG_BG_SYSTEM_ALLIANCE" and "AFlagUpdate" or "HFlagUpdate"} or nil
+        end
+    end
     FlagMessage(text)
     OrbMessage(text, event == "CHAT_MSG_BG_SYSTEM_ALLIANCE" and 1 or 2)
     if event == "CHAT_MSG_BG_SYSTEM_NEUTRAL" then
         if text:find("Да начнется битва", 1, true) or text:find("Let the battle begin", 1, true) or text:find("has begun", 1, true) or text:find("началось", 1, true) or text:find("началась", 1, true) then BattleStarted() end
-        if state.profile.boss and (text:find("появится через 1 минуту", 1, true) or text:find("appear in 1 minute", 1, true)) then Sync(L["Warden Gedelborn"], 300, 60) end
+        if state.profile.boss and not state.wardenFromUI and (not state.wardenUntil or GetTime() >= state.wardenUntil)
+            and (text:find("появится через 1 минуту", 1, true) or text:find("appear in 1 minute", 1, true)) then
+            state.wardenUntil = GetTime() + 60
+            Sync(L["Warden Gedelborn"], 300, 60)
+        end
         if state.profile.sandstorm then
             if text:find("буря начинается", 1, true) or text:find("sandstorm has begun", 1, true) then
                 state.stormObserved = true
@@ -507,7 +581,7 @@ local function Message(event, message)
 end
 
 local function ServerMessage(prefix, message, channel, sender)
-    if not state or channel ~= "UNKNOWN" or sender ~= UnitName("player") then return end
+    if not state or type(message) ~= "string" or channel ~= "UNKNOWN" or sender ~= UnitName("player") then return end
     if prefix == "ASMSG_EVENT_START_TIMER" then
         local remaining, duration = message:match("^(%d+):(%d+)")
         if remaining then StartCountdown(0, tonumber(remaining) / 1000, tonumber(duration) / 1000) end
@@ -518,21 +592,18 @@ local function ServerMessage(prefix, message, channel, sender)
         end
     elseif prefix == "ASMSG_BG_SM_TRACK_STATES" and state.profile.carts then
         local east, north = message:match("^([01]):([01])$")
-        if east then state.tracks = format(L["Eastern track: %s; Northern track: %s"], L[east == "1" and "Right" or "Left"], L[north == "1" and "Right" or "Left"]) end
+        if east then SetTracks(east == "1", north == "1") end
     elseif prefix == "ASMSG_BG_KT_ORB_STATE" and state.profile.orbs then
         local index, faction = message:match("^(%d+),(%-?%d+)$")
         index, faction = tonumber(index), tonumber(faction)
-        if index and index >= 1 and index <= 4 then
-            state.orbs[index] = faction == 0 and 1 or faction == 1 and 2 or nil
-            if faction == -1 then Holder(index) end
-        end
+        if index and index >= 1 and index <= 4 then SetOrb(index, faction) end
     end
 end
 
-local function CombatLog(_, event, _, _, _, destGUID, _, _, spell)
+local function CombatLog(_, event, _, _, _, _, _, targetID, _, _, _, spell)
     if not state then return end
-    if state.profile.carts and event == "UNIT_DIED" and destGUID then
-        local entry = tonumber(destGUID:sub(7, 12), 16)
+    if state.profile.carts and event == "UNIT_DIED" and targetID then
+        local entry = C_GUID.GetObjectID(targetID)
         local index = entry and entry - 900199
         if index and index >= 1 and index <= 3 then Start(format(L["Cart respawns: %s"], L[cartNames[index]]), 10, 10) end
     elseif state.profile.gravity and (event == "SPELL_AURA_APPLIED" or event == "SPELL_CAST_SUCCESS") and (spell == 319091 or spell == 319092) then
@@ -573,10 +644,8 @@ local function EnableEvents()
     end
     for _, event in ipairs({"CHAT_MSG_BG_SYSTEM_NEUTRAL", "CHAT_MSG_BG_SYSTEM_ALLIANCE", "CHAT_MSG_BG_SYSTEM_HORDE", "CHAT_MSG_ADDON", "UPDATE_WORLD_STATES", "WORLD_MAP_UPDATE", "UPDATE_BATTLEFIELD_SCORE"}) do eventFrame:RegisterEvent(event) end
     if state.profile.carts or state.profile.gravity then eventFrame:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED") end
-    if eventFrame.RegisterCustomEvent then
-        eventFrame:RegisterCustomEvent("START_TIMER")
-        eventFrame:RegisterCustomEvent("STOP_TIMER_OF_TYPE")
-    end
+    eventFrame:RegisterEvent("START_TIMER")
+    eventFrame:RegisterCustomEvent("STOP_TIMER_OF_TYPE")
     eventFrame:Show()
     Capping:CheckCombat(function()
         if not state then return end
@@ -591,7 +660,7 @@ local function EnableEvents()
             for _, timerType in ipairs({0, 1, 4}) do
                 local timer = timers[timerType]
                 if timer and (not timer.guidDependent or timer.guid == UnitGUID("player")) then
-                    local instanceID, instanceType = GetInstanceID()
+                    local _, instanceType, _, _, _, _, _, instanceID = GetInstanceInfo()
                     if not timer.mapDependent or (timer.instanceID == instanceID and timer.instanceType == instanceType) then
                         StartCountdown(timerType, timer.timestamp + timer.timeRemaining - GetTime(), timer.totalTime)
                     end
@@ -607,15 +676,12 @@ function Capping:ResetBattlegroundProfile()
     state, self.bgprofile = nil, nil
     if eventFrame then
         eventFrame:UnregisterAllEvents()
-        if eventFrame.UnregisterCustomEvent then
-            eventFrame:UnregisterCustomEvent("START_TIMER")
-            eventFrame:UnregisterCustomEvent("STOP_TIMER_OF_TYPE")
-        end
+        eventFrame:UnregisterCustomEvent("STOP_TIMER_OF_TYPE")
         eventFrame:Hide()
     end
     if old then for label in pairs(old.bars) do self:StopBar(label) end end
     if panel then panel:Hide() end
-    self:CheckCombat(ApplyTargets)
+    self:ClearCarrierTargets()
 end
 
 function Capping:StartBattlegroundProfile()
@@ -625,8 +691,13 @@ function Capping:StartBattlegroundProfile()
     state = NewState(profile)
     if profile.legacy then
         local current = state
+        current.waitingForEye = profile.legacy == "StartEotS"
         self:CheckCombat(function()
-            if state == current then self[profile.legacy](self) end
+            if state ~= current then return end
+            self[profile.legacy](self)
+            local pickup = current.eyePickup
+            current.eyePickup, current.waitingForEye = nil, nil
+            if pickup then self[pickup.handler](self, pickup.text) end
         end)
     end
     EnableEvents()

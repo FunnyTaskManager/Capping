@@ -16,10 +16,10 @@ local GetTime, time = GetTime, time
 
 -- LOCAL VARS
 local db, wasInBG, bgmap, bgtab, realm, _, instance
-local activebars, bars, currentq, bgdd = { }, { }, { }, { }
+local activebars, bars, currentq = {}, {}, {}
 local av, ab, eots, wsg, winter, ioc = L["Alterac Valley"], L["Arathi Basin"], L["Eye of the Storm"], L["Warsong Gulch"], L["Wintergrasp"], L["Isle of Conquest"]
 local stamin = 1 / 60
-local narrowed, borderhidden, pointset, ACountText, HCountText
+local mapWidth, ACountText, HCountText
 Capping.backdrop = { bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", }
 Capping.activebars = activebars
 
@@ -59,7 +59,7 @@ end
 
 local StartWinterGraspTimer, warned
 local function WGInProgress()
-	if GetMapInfo() == "LakeWintergrasp" then
+	if C_Map.GetBestMapForUnit("player") == 501 then
 		Capping:StopBar(_G.WINTERGRASP_IN_PROGRESS or "WG in Progress")
 	elseif StartWinterGraspTimer() then
 		Capping:StopBar(_G.WINTERGRASP_IN_PROGRESS or "WG in Progress")
@@ -72,13 +72,21 @@ local function WGSoon(remain)
 	end
 end
 local function WGStarting()
-	if GetMapInfo() ~= "LakeWintergrasp" then
+	if C_Map.GetBestMapForUnit("player") ~= 501 then
 		Capping:StartBar(_G.WINTERGRASP_IN_PROGRESS or "WG in Progress", 1805, 1805, "Interface\\Icons\\INV_EssenceOfWintergrasp", "info2", 10, true, nil, nil, WGInProgress)
 	end
 end
 StartWinterGraspTimer = function()
 	if not db.winter or IsInInstance() then return end
-	local duration = GetWintergraspWaitTime() or 0
+	local duration
+	for i = 1, GetNumWorldPVPAreas() do
+		local id, _, active, _, seconds = GetWorldPVPAreaInfo(i)
+		if id == 1 then
+			duration = active and 0 or seconds
+			break
+		end
+	end
+	if not duration then return end
 	if duration < 1 then
 		db[realm] = nil
 		return Capping:StopBar(winter)
@@ -126,18 +134,10 @@ hooksecurefunc(VehicleSeatIndicator, "SetPoint", function()
 	oSetPoint(VehicleSeatIndicator, "TOPRIGHT", UIParent, "BOTTOMLEFT", db.seatx, db.seaty)
 end)
 local function UpdateZoneMapVisibility()
-	if (not bgmap or not bgmap:IsShown()) and GetCVar("showBattlefieldMinimap") ~= "0" then
-		if not bgmap then
-			LoadAddOn("Blizzard_BattlefieldMinimap")
-		end
-		bgmap:Show()
-	end
+	if GetCVar("showBattlefieldMinimap") == "0" then return end
+	if not BattlefieldMapFrame then BattlefieldMinimap_LoadUI() end
+	if BattlefieldMapFrame and not BattlefieldMapFrame:IsShown() then BattlefieldMapFrame:Show() end
 end
-hooksecurefunc("WorldMapZoneMinimapDropDown_OnClick", function()
-	if GetMapInfo() == "LakeWintergrasp" then
-		UpdateZoneMapVisibility()
-	end
-end)
 
 
 -- EVENT HANDLERS
@@ -181,14 +181,14 @@ function Capping:ADDON_LOADED(a1)
 	db = CappingCharDB or (CappingDB.profiles and CappingDB.profiles.Default) or CappingDB
 	self.db = db
 	if self.InitBattlegroundDefaults then self:InitBattlegroundDefaults() end
-	if db.dbinit ~= 6 then 
+	do
 		db.dbinit = 6
 		local function SetDefaults(db, t)
 			for k, v in pairs(t) do
-				if type(db[k]) == "table" then
+				if type(db[k]) == "table" and type(v) == "table" then
 					SetDefaults(db[k], v)
 				else
-					if db[k] == nil then db[k] = v end
+					if db[k] == nil or type(v) == "table" then db[k] = v end
 				end
 			end
 		end
@@ -214,10 +214,12 @@ function Capping:ADDON_LOADED(a1)
   	SlashCmdList.CAPPING = ShowOptions
    	SLASH_CAPPING1 = "/capping"
    	
-   	realm = GetCVar("realmName")
+	realm = GetRealmName()
+	for _, prefix in ipairs({"cap", "Cap", "DBMv4-Mod"}) do RegisterAddonMessagePrefix(prefix) end
 
    	-- adds Capping config to default UI Interface Options
 	local panel = CreateFrame("Frame")
+	panel:Hide()
 	panel.name = "Capping"
 	panel:SetScript("OnShow", function(this)
 		local t1 = NewText(this, GameFontNormalLarge, nil, "LEFT", "TOP", "ARTWORK")
@@ -263,14 +265,15 @@ function Capping:ADDON_LOADED(a1)
 	if db.cbx then wsaufu() end  -- capturebar position
 	if db.seatx then VehicleSeatIndicator:SetPoint("TOPRIGHT") end  -- vehicle seat position
 	
-	if BattlefieldMinimap then  -- battlefield minimap setup
-		self:InitBGMap()
-	else
-		function Capping:ADDON_LOADED(a1)
-			if a1 ~= "Blizzard_BattlefieldMinimap" then return end
+	function Capping:ADDON_LOADED(name)
+		if name == "Blizzard_BattlefieldMap" then
 			self:InitBGMap()
+		elseif name == "Blizzard_PVPUI" and PVPUIFrame then
+			PVPUIFrame:HookScript("OnShow", StartWinterGraspTimer)
 		end
 	end
+	if BattlefieldMapFrame then self:InitBGMap() end
+	if PVPUIFrame then PVPUIFrame:HookScript("OnShow", StartWinterGraspTimer) end
 	if IsLoggedIn() then
 		self:PLAYER_ENTERING_WORLD()
 	else
@@ -281,35 +284,23 @@ end
 ----------------------------
 function Capping:InitBGMap()
 ----------------------------
-	bgmap, bgtab = BattlefieldMinimap, BattlefieldMinimapTab
-	BattlefieldMinimapOptions = BattlefieldMinimapOptions or { opacity = 0.7, locked = true, showPlayers = true, }
-
-	bgmap:UnregisterEvent("PLAYER_LOGOUT")
-	bgmap:UnregisterEvent("ADDON_LOADED")
-
-	bgdd.text, bgdd.func = "Capping", ShowOptions
-	hooksecurefunc("BattlefieldMinimapTabDropDown_Initialize", function() UIDropDownMenu_AddButton(bgdd, 1) end)
-	
-	hooksecurefunc(bgtab, "StopMovingOrSizing", function()
-		local x, y = bgtab:GetCenter()
-		BattlefieldMinimapOptions.position = BattlefieldMinimapOptions.position or { }
-		BattlefieldMinimapOptions.position.x = floor((x or (GetScreenWidth() - 225)) - (narrowed and pointset and 153 or 0) + 0.5)
-		BattlefieldMinimapOptions.position.y = floor((y or BATTLEFIELD_TAB_OFFSET_Y) + 0.5)
-		db.bgmapx, db.bgmapy = BattlefieldMinimapOptions.position.x, BattlefieldMinimapOptions.position.y
-	end)
-
-	if BattlefieldMinimapOptions.position and BattlefieldMinimapOptions.position.x then
-		bgtab:SetPoint("CENTER", UIParent, "BOTTOMLEFT", BattlefieldMinimapOptions.position.x, BattlefieldMinimapOptions.position.y)
-	elseif db.bgmapx then
+	if bgmap or not BattlefieldMapFrame or not BattlefieldMapTab then return end
+	bgmap, bgtab = BattlefieldMapFrame, BattlefieldMapTab
+	if db.bgmapx and db.bgmapy and not (BattlefieldMapOptions and BattlefieldMapOptions.position) then
+		bgtab:ClearAllPoints()
 		bgtab:SetPoint("CENTER", UIParent, "BOTTOMLEFT", db.bgmapx, db.bgmapy)
 	end
-	
-	bgtab:StopMovingOrSizing()
-	bgtab:SetUserPlaced(true)
-	BattlefieldMinimap_OnEvent(nil, "ADDON_LOADED", "Blizzard_BattlefieldMinimap")
+	hooksecurefunc(bgtab, "StopMovingOrSizing", function()
+		local x, y = bgtab:GetCenter()
+		if x and y then db.bgmapx, db.bgmapy = floor(x + 0.5), floor(y + 0.5) end
+	end)
+	if Menu and Menu.ModifyMenu then
+		Menu.ModifyMenu("MENU_BATTLEFIELD_MAP", function(_, menu)
+			menu:CreateButton("Capping", function() ShowOptions() end)
+		end)
+	end
+	bgmap:HookScript("OnShow", function() self:ModMap() end)
 	self:ModMap()
-	self:UnregisterEvent("ADDON_LOADED")
-	self.InitBGMap, self.ADDON_LOADED = nil, nofunc
 end
 
 ----------------------------------------
@@ -323,7 +314,6 @@ function Capping:PLAYER_ENTERING_WORLD()
 	if db.winter and not StartWinterGraspTimer() and db[realm] and time() < db[realm] then
 		self:StartBar(winter, 9225, db[realm] - time(), "Interface\\Icons\\INV_EssenceOfWintergrasp", "info1", 1500, true)
 	end
-	PVPBattlegroundFrame:HookScript("OnShow", StartWinterGraspTimer)
 	self.PLAYER_ENTERING_WORLD = nil
 end
 
@@ -369,7 +359,6 @@ end
 ----------------------------
 function Capping:ZoneCheck()  -- check if new zone is a battleground
 ----------------------------
-	SetMapToCurrentZone()
 	_, instance = IsInInstance()
 	if instance == "pvp" then
 		local z = GetMapInfo()
@@ -388,7 +377,7 @@ function Capping:ZoneCheck()  -- check if new zone is a battleground
 			self:StartIoC()
 		end
 		if not self.bgtotals then  -- frame to display roster count
-			self.bgtotals = CreateFrame("Frame", nil, AlwaysUpFrame1)
+			self.bgtotals = CreateFrame("Frame", nil, WorldStateAlwaysUpFrame)
 			self.bgtotals:SetScript("OnUpdate", function(this, elapsed)
 				this.elapsed = (this.elapsed or 0) + elapsed
 				if this.elapsed < 4 then return end
@@ -405,7 +394,7 @@ function Capping:ZoneCheck()  -- check if new zone is a battleground
 		RequestBattlefieldScoreData()
 		
 		UpdateZoneMapVisibility()
-	elseif GetMapInfo() == "LakeWintergrasp" then
+	elseif C_Map.GetBestMapForUnit("player") == 501 then
 		StartWinterGraspTimer()
 		UpdateZoneMapVisibility()
 		wasInBG = true
@@ -435,160 +424,135 @@ end
 function Capping:ModMap(disable)  -- alter the default minimap
 --------------------------------
 	if not bgmap then return end
+	local narrow = db.narrow and instance == "pvp" and not disable
 	bgmap:SetScale(db.mapscale)
-	disable = instance ~= "pvp" or disable
-
-	if db.narrow and not narrowed and not disable then  -- narrow setting
-		BattlefieldMinimap1:Hide() BattlefieldMinimap4:Hide() BattlefieldMinimap5:Hide()
-		BattlefieldMinimap8:Hide() BattlefieldMinimap9:Hide() BattlefieldMinimap12:Hide()
-		BattlefieldMinimapBackground:SetWidth(256 / 2)
-		BattlefieldMinimapBackground:SetPoint("TOPLEFT", -12 + 64, 12)
-		BattlefieldMinimapCorner:SetPoint("TOPRIGHT", -2 - 52, 3 + 1)
-		SetWH(BattlefieldMinimapCorner, 24, 24)
-		BattlefieldMinimapCloseButton:SetPoint("TOPRIGHT", bgmap, "TOPRIGHT", 2 - 53, 7)
-		SetWH(BattlefieldMinimapCloseButton, 24, 24)
-		narrowed = 1
-	elseif disable or (not db.narrow and narrowed) then  -- setting things back to blizz's default
-		BattlefieldMinimap1:Show() BattlefieldMinimap4:Show() BattlefieldMinimap5:Show()
-		BattlefieldMinimap8:Show() BattlefieldMinimap9:Show() BattlefieldMinimap12:Show()
-		BattlefieldMinimapBackground:SetWidth(256)
-		BattlefieldMinimapBackground:SetPoint("TOPLEFT", -12, 12)
-		BattlefieldMinimapCorner:SetPoint("TOPRIGHT", -2, 3)
-		SetWH(BattlefieldMinimapCorner, 32, 32)
-		BattlefieldMinimapCloseButton:SetPoint("TOPRIGHT", bgmap, "TOPRIGHT", 2, 7)
-		SetWH(BattlefieldMinimapCloseButton, 32, 32)
-		narrowed = nil
+	local x = 0
+	if narrow then
+		mapWidth = mapWidth or bgmap:GetWidth()
+		bgmap:SetWidth(mapWidth / 2)
+		if not db.narrowanchorleft then x = mapWidth / 2 end
+	elseif mapWidth then
+		bgmap:SetWidth(mapWidth)
+		mapWidth = nil
 	end
-
-	if narrowed and not db.narrowanchorleft and not pointset then  -- set anchoring after map narrowing
-		local tx, ty = bgtab:GetCenter()
-		if tx then
-			bgtab:ClearAllPoints()
-			bgtab:SetPoint("CENTER", UIParent, "BOTTOMLEFT", tx + (116 * db.mapscale), ty)
-			bgtab:SetUserPlaced(true)
-			pointset = true
-		end
-	elseif not narrowed and pointset then
-		local tx, ty = bgtab:GetCenter()
-		bgtab:ClearAllPoints()
-		bgtab:SetPoint("CENTER", UIParent, "BOTTOMLEFT", tx - (116 * db.mapscale), ty)
-		pointset = nil
+	local border = bgmap.BorderFrame
+	for _, part in ipairs({"TopLeft", "TopRight", "BottomLeft", "BottomRight", "Top", "Bottom", "Left", "Right", "CloseButtonBorder"}) do
+		border[part]:SetShown(not db.hidemapborder)
 	end
-
-	if db.hidemapborder and not borderhidden then  -- Hide border
-		BattlefieldMinimapBackground:Hide()
-		BattlefieldMinimapCorner:Hide()
-		BattlefieldMinimapCloseButton:SetParent(bgtab)
-		BattlefieldMinimapCloseButton:SetScale(db.mapscale)
-		BattlefieldMinimapCloseButton:HookScript("OnClick", function() bgmap:Hide() end)
-		borderhidden = true
-	elseif not db.hidemapborder and borderhidden then  -- Show border
-		BattlefieldMinimapBackground:Show()
-		BattlefieldMinimapCorner:Show()
-		BattlefieldMinimapCloseButton:SetParent(bgmap)
-		BattlefieldMinimapCloseButton:SetScale(1)
-		borderhidden = nil
-	end
-	bgmap:SetPoint("TOPLEFT", bgtab, "BOTTOMLEFT", (narrowed and -64) or 0, (borderhidden and 0) or -5)
+	bgmap:ClearAllPoints()
+	bgmap:SetPoint("TOPLEFT", bgtab, "BOTTOMLEFT", x, db.hidemapborder and 0 or -5)
 end
 
+local function CheckActive(token)
+	local f = token and bars[token.id]
+	if f and f.token == token and f:IsShown() then return f end
+end
+
+local CheckQueue
 do  -- estimated wait timer and port timer
 	local q, p = L["Queue: %s"], L["Port: %s"]
-	local maxq = MAX_BATTLEFIELD_QUEUES
 	local GetBattlefieldStatus = GetBattlefieldStatus
 	local GetBattlefieldPortExpiration = GetBattlefieldPortExpiration
 	local GetBattlefieldEstimatedWaitTime, GetBattlefieldTimeWaited = GetBattlefieldEstimatedWaitTime, GetBattlefieldTimeWaited
+	local function ReadQueue(i)
+		local status, map, size, rated, _, queueType, gameType = GetBattlefieldStatus(i)
+		if type(map) ~= "string" or map == "" or type(size) ~= "number" then return end
+		if not ((status == "confirm" and db.port) or (status == "queued" and db.wait)) then return end
+		local slots = C_GlobalStorage and C_GlobalStorage.GetVar and C_GlobalStorage.GetVar("ASMSG_BATTLEFIELD_STATUS")
+		local entry = type(slots) == "table" and slots[i] or nil
+		if entry and (type(entry) ~= "table" or entry.canceled) then return end
+		local stamp
+		if status == "confirm" then
+			local left = GetBattlefieldPortExpiration(i)
+			if type(left) ~= "number" or not (left > 0) then return end
+			stamp = GetTime() + left
+		else
+			local waited = GetBattlefieldTimeWaited(i)
+			if type(waited) ~= "number" or not (waited >= 0) then return end
+			stamp = GetTime() - waited * 0.001
+		end
+		return {slot = i, map = map, size = size, status = status, rated = rated, stamp = stamp,
+			queueType = queueType, gameType = gameType, entry = entry, instance = entry and entry.instanceID,
+			registeredID = entry and entry.regBattlegroundTypeID, activeID = entry and entry.activeBattlegroundTypeID}
+	end
+	local function SameQueue(queue, live)
+		return live and live.slot == queue.slot and live.status == queue.status and live.map == queue.map and live.size == queue.size
+			and live.rated == queue.rated and live.queueType == queue.queueType and live.gameType == queue.gameType
+			and live.entry == queue.entry and live.instance == queue.instance and live.registeredID == queue.registeredID
+			and live.activeID == queue.activeID and math.abs(live.stamp - queue.stamp) <= 0.000001
+	end
+	CheckQueue = function(token, join)
+		local bar = CheckActive(token)
+		local queue = bar and currentq[bar.name]
+		if not queue or queue.token ~= token or queue.used then return end
+		if join and queue.status ~= "confirm" then return end
+		if not join and queue.status == "confirm" and queue.size ~= 0 then return end
+		if not SameQueue(queue, ReadQueue(queue.slot)) then return end
+		queue.used = true
+		AcceptBattlefieldPort(queue.slot, join)
+	end
 	--------------------------------------------
 	function Capping:UPDATE_BATTLEFIELD_STATUS()
 	--------------------------------------------
-		if not db.port and not db.wait then return end
-		
-		for map in pairs(currentq) do  -- tag each entry to see if it's changed after updating the list
-			currentq[map] = 0
+		local previous = currentq
+		currentq = {}
+		for i = 1, GetMaxBattlefieldID() do
+			local queue = ReadQueue(i)
+			if queue then
+				for _, old in pairs(previous) do
+					if old.used and SameQueue(old, queue) then queue.used = true break end
+				end
+				local status, map, size = queue.status, queue.map, queue.size
+				local label = map
+				if size and size > 0 and not map:find(size.."x"..size, 1, true) and not map:find(size.."х"..size, 1, true) then
+					label = format("%s (%dv%d)", map, size, size)
+				end
+				local name = format(status == "confirm" and p or q, label)
+				if currentq[name] then name = name.." ("..i..")" end
+				if status == "queued" then
+					local estimate = (GetBattlefieldEstimatedWaitTime(i) or 0) * 0.001
+					local left = estimate - (GetTime() - queue.stamp)
+					queue.token = self:StartBar(name, math.max(estimate, 1), math.max(left, 1), "Interface\\Icons\\INV_Misc_Note_03", "info1", 1500, true)
+				else
+					queue.token = self:StartBar(name, instance == "pvp" and 20 or 40, queue.stamp - GetTime(), "Interface\\Icons\\Ability_TownWatch", "info2", true, true)
+				end
+				if queue.token then currentq[name] = queue end
+			end
 		end
-		for i = 1, maxq, 1 do  -- check the status of each queue
-			local status, map, _, _, _, teamsize, _ = GetBattlefieldStatus(i)
-			if map and (teamsize or 0) > 0 then -- arena
-				map = format("%s (%dv%d)", map, teamsize, teamsize)
-			end
-			if status == "confirm" and db.port then
-				self:StopBar(format(q, map))
-				self:StartBar(format(p, map), instance == "pvp" and 20 or 40, GetBattlefieldPortExpiration(i), "Interface\\Icons\\Ability_TownWatch", "info2", true, true)
-				currentq[map] = i
-			elseif status == "queued" and db.wait then
-				local esttime = GetBattlefieldEstimatedWaitTime(i) * 0.001
-				local estremain = esttime - GetBattlefieldTimeWaited(i) * 0.001
-				self:StartBar(format(q, map), esttime > 1 and esttime or 1, estremain > 1 and estremain or 1, "Interface\\Icons\\INV_Misc_Note_03", "info1", 1500, true)
-				currentq[map] = i
-			end
-		end
-		for map, flag in pairs(currentq) do  -- stop inactive bars
-			if flag == 0 then
-				self:StopBar(format(p, map))
-				self:StopBar(format(q, map))
-				currentq[map] = nil
-			end
+		for name, queue in pairs(previous) do
+			if not currentq[name] and CheckActive(queue.token) then self:StopBar(name) end
 		end
 	end
 end
 
 
 local temp = { }
-local function CheckActive(barid)
-	local f = bars[barid]
-	if f and f:IsShown() then return f end
-end
-local function DoReport(this, chan)  -- format chat reports
-	if not activebars[this.name] then return end
+local function DoReport(token, chan)
+	local this = CheckActive(token)
+	if not this or not activebars[this.name] or currentq[this.name] then return end
+	local remaining = this.endtime - GetTime()
+	if remaining <= 0 then return end
 	local faction = (this.color == "horde" and _G.FACTION_HORDE) or (this.color == "alliance" and _G.FACTION_ALLIANCE) or ""
-	SendChatMessage(format(L["%s: %s - %d:%02d"], faction, this.displaytext:GetText(), this.remaining * stamin, this.remaining % 60), chan)
+	SendChatMessage(format(L["%s: %s - %d:%02d"], faction, this.displaytext:GetText(), remaining * stamin, remaining % 60), chan)
 end
-local function CheckQueue(name, join)
-	local qid = currentq[gsub(name, "^(.+): ", "")]
-	if type(qid) == "number" then
-		AcceptBattlefieldPort(qid, join) -- leave queue
-		return true
-	else
-		local mode, submode = GetLFGMode()
-		if mode == "queued" then
-			LeaveLFG()
-			return true
-		end
-	end
-end
-local function ReportBG(barid)  -- report timer to /bg
-	local this = CheckActive(barid)
-	if not this then return end
-	if not CheckQueue(this.name, true) then
-		DoReport(this, "BATTLEGROUND")
-	end
-end
-local function ReportSAY(barid)  -- report timer to /s
-	local this = CheckActive(barid)
-	if not this then return end
-	DoReport(this, "SAY")
-end
-local function CancelBar(barid)  -- close bar, leave queue if a queue timer
-	local this = CheckActive(barid)
-	if not this then return end
-	if not CheckQueue(this.name, nil) then
-		Capping:StopBar(nil, this)
-	end
+local function CancelBar(token)
+	local this = CheckActive(token)
+	if this and not currentq[this.name] then Capping:StopBar(nil, this) end
 end
 local function BarOnClick(this, button)
 	if button == "LeftButton" then
 		if IsShiftKeyDown() then
-			ReportSAY(this.id)
+			DoReport(this.token, "SAY")
 		elseif IsControlKeyDown() then
-			ReportBG(this.id)
+			DoReport(this.token, "INSTANCE_CHAT")
 		else
 			ToggleAnchor()
 		end
 	elseif button == "RightButton" then
 		if IsControlKeyDown() then
-			CancelBar(this.id)
+			CancelBar(this.token)
 		else
-			ShowOptions(nil, this.id)
+			ShowOptions(nil, this.token)
 		end
 	end
 end
@@ -608,7 +572,9 @@ local function BarOnUpdate(this, a1)
 	this.remaining = remain
 	
 	this:SetValue(remain, this.duration)
+	local token = this.token
 	this.pfunction(remain)
+	if this.token ~= token or not this:IsShown() then return end
 	if remain < 60 then
 		if remain < 10 then  -- fade effects
 			if remain > 0.5 then
@@ -625,8 +591,9 @@ local function BarOnUpdate(this, a1)
 				this.endfunction()
 				return
 			else
-				this.endfunction()
-				return Capping:StopBar(nil, this)
+				local finish = this.endfunction
+				Capping:StopBar(nil, this)
+				return finish()
 			end
 			this.throt = 0.05
 		end
@@ -678,8 +645,12 @@ local function UpdateBarLayout(f)
 	local ih = nh - 2 * inset
 	ih = ih > 0 and ih or 0.5
 	SetWH(f, w, h)
-	SetWH(icon, h, h)
-	SetWH(barback, w - h, nh)
+	local iconSize = min(h, math.max(0, w - 2 * inset - 1))
+	local trackWidth = db.iconpos == "X" and w or w - iconSize
+	SetWH(icon, iconSize, iconSize)
+	SetWH(barback, trackWidth, nh)
+	displaytext:SetWordWrap(false)
+	displaytext:SetShown(trackWidth > db.fontsize * 4 + 2 * inset)
 	bar:SetHeight(ih)
 	spark:SetHeight(2.35 * ih)
 	spark:SetVertexColor(db.colors.spark.r, db.colors.spark.g, db.colors.spark.b, db.colors.spark.a)
@@ -688,7 +659,6 @@ local function UpdateBarLayout(f)
 	f.SetValue = db.fill and SetFillValue or SetDepleteValue
 	if db.iconpos == "X" then  -- icon position
 		icon:Hide()
-		barback:SetWidth(w)
 		SetPoints(barback, "BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
 	elseif db.iconpos == "->" then
 		icon:Show()
@@ -704,7 +674,7 @@ local function UpdateBarLayout(f)
 		SetPoints(displaytext, "LEFT", barback, "LEFT", (4 + inset), db.altstyle and (0.5 * h) or 0, "RIGHT", timetext, "LEFT", -(4 + inset), 0)
 	else
 		SetPoints(displaytext, "LEFT", barback, "LEFT", db.fontsize * 3, db.altstyle and (0.5 * h) or 0, "RIGHT", barback, "RIGHT", -(4 + inset), 0)
-		SetPoints(timetext, "RIGHT", displaytext, "LEFT", -db.fontsize / 2.2, 0)
+		SetPoints(timetext, "RIGHT", barback, "LEFT", db.fontsize * (3 - 1 / 2.2), db.altstyle and (0.5 * h) or 0)
 	end
 	if db.reverse then  -- horizontal flip of bar growth
 		SetPoints(bar, "RIGHT", barback, "RIGHT", -inset, 0)
@@ -716,7 +686,7 @@ local function UpdateBarLayout(f)
 		bar.SetValue = SetValue
 	end
 	f:EnableMouse(not db.lockbar)
-	bar.basevalue = (w - h) - (2 * inset)
+	bar.basevalue = math.max(1, trackWidth - 2 * inset)
 	if f:IsShown() then
 		BarOnUpdate(f, 11)
 	end
@@ -770,9 +740,9 @@ end
 ----------------------------------------------------------------------------------------------------------------------------------------
 function Capping:StartBar(name, duration, remaining, icondata, colorid, nonactive, separate, specialText, endfunction, periodicfunction)
 ----------------------------------------------------------------------------------------------------------------------------------------
-	if not duration or not remaining then return end
+	if not name or not duration or not remaining or duration <= 0 or remaining <= 0 then return end
 	local icon, l, r, t, b
-	if icondata == self.iconpath then
+	if icondata and icondata == self.iconpath then
 		icon, l, r, t, b = icondata[1], icondata[2], icondata[3], icondata[4], icondata[5]
 	else
 		icon, l, r, t, b = icondata, 0.07, 0.93, 0.07, 0.93
@@ -786,6 +756,7 @@ function Capping:StartBar(name, duration, remaining, icondata, colorid, nonactiv
 	duration = (duration < remaining and remaining) or duration
 	
 	local f = self:GetBar(name, true)
+	f.token = {id = f.id}
 	f.name = name
 	f.color = colorid
 	f.endtime = GetTime() + remaining
@@ -808,6 +779,7 @@ function Capping:StartBar(name, duration, remaining, icondata, colorid, nonactiv
 	activebars[name] = (not nonactive and colorid) or nil
 	f:Show()
 	SortBars()
+	return f.token
 end
 ------------------------------------
 function Capping:StopBar(name, this)
@@ -815,6 +787,7 @@ function Capping:StopBar(name, this)
 	local f = this or self:GetBar(name)
 	if f then
 		activebars[f.name] = nil
+		f.token = nil
 		f.name = ""
 		f:Hide()
 		SortBars()
@@ -852,7 +825,7 @@ local GetBattlefieldScore, GetNumBattlefieldScores = GetBattlefieldScore, GetNum
 ----------------------------------
 function Capping:UpdateCountText()  -- roster counts
 ----------------------------------
-	if not AlwaysUpFrame2 then return end
+	if not AlwaysUpFrame1Icon or not AlwaysUpFrame2Icon then return end
 	local na, nh
 	for i = 1, GetNumBattlefieldScores(), 1 do
 		local _, _, _, _, _, ifaction = GetBattlefieldScore(i)
@@ -867,7 +840,7 @@ function Capping:UpdateCountText()  -- roster counts
 	ACountText:SetText(na or "")
 	HCountText:SetText(nh or "")
 	
-	local offset = ((not AlwaysUpFrame1Icon:GetTexture() or AlwaysUpFrame1Icon:GetTexture() == "") and 1) or 0
+	local offset = (AlwaysUpFrame3Icon and (not AlwaysUpFrame1Icon:GetTexture() or AlwaysUpFrame1Icon:GetTexture() == "") and 1) or 0
 	SetPoints(ACountText, "TOPLEFT", _G["AlwaysUpFrame"..(1 + offset).."Icon"], "TOPLEFT", 3, 2, "BOTTOMRIGHT", _G["AlwaysUpFrame"..(1 + offset).."Icon"], "BOTTOMRIGHT", -19, 16)
 	SetPoints(HCountText, "TOPLEFT", _G["AlwaysUpFrame"..(2 + offset).."Icon"], "TOPLEFT", 3, 2, "BOTTOMRIGHT", _G["AlwaysUpFrame"..(2 + offset).."Icon"], "BOTTOMRIGHT", -19, 16)
 end
@@ -882,9 +855,9 @@ function Capping:CreateText(parent, fontsize, justifyH, tlrp, tlx, tly, brrp, br
 	return text
 end
 
-local CappingDD, barid, Exec
-function ShowOptions(a1, id)
-	barid = type(id) == "number" and id
+local CappingDD, menuToken, Exec
+function ShowOptions(a1, token)
+	menuToken = not a1 and type(token) == "table" and token
 	if not CappingDD then
 	CappingDD = CreateFrame("Frame", "CappingDD", Capping)
 	CappingDD.displayMode = "MENU"
@@ -917,7 +890,7 @@ function ShowOptions(a1, id)
 		Capping:ModMap()
 	end
 	local function HideCheck(b)
-		if b and b.GetName and _G[b:GetName().."Check"] then
+		if b and b.GetName and b:GetName() and _G[b:GetName().."Check"] then
 			_G[b:GetName().."Check"]:Hide()
 		end
 	end
@@ -931,10 +904,14 @@ function ShowOptions(a1, id)
 		if k == "showoptions" then CloseMenu(b) ShowOptions()
 		elseif k == "anchor" then ToggleAnchor()
 		elseif k == "syncav" and GetRealZoneText() == av then Capping:SyncAV()
-		elseif k == "reportbg" then CloseMenu(b) ReportBG(value)
-		elseif k == "reportsay" then CloseMenu(b) ReportSAY(value)
-		elseif k == "enterbattle" then CloseMenu(b) ReportBG(value)
-		elseif k == "leavequeue" or k == "canceltimer" then CloseMenu(b) CancelBar(value)
+		elseif k == "reportbg" or k == "reportsay" or k == "canceltimer" or k == "enterbattle" or k == "leavequeue" then
+			if not menuToken or value ~= menuToken then return end
+			menuToken = nil
+			CloseMenu(b)
+			if k == "reportbg" then DoReport(value, "INSTANCE_CHAT")
+			elseif k == "reportsay" then DoReport(value, "SAY")
+			elseif k == "canceltimer" then CancelBar(value)
+			else CheckQueue(value, k == "enterbattle") end
 		elseif (k == "less" or k == "more") and lastb then
 			local off = (k == "less" and -8) or 8
 			if offsetvalue == value then
@@ -992,9 +969,11 @@ function ShowOptions(a1, id)
 		if abbrv[k] or (k == "arena" and instance == "arena") then  -- enable/disable a battleground while in it
 			if GetRealZoneText() == abbrv[k] or (Capping.bgprofile and Capping.bgprofile.key == k) or k == "arena" then
 				Capping:ZONE_CHANGED_NEW_AREA()
-			elseif k == "winter" and not v then
-				Capping:StopBar(winter)
+			elseif k == "winter" then
+				if db.winter then StartWinterGraspTimer() else Capping:StopBar(winter) end
 			end
+		elseif k == "port" or k == "wait" then
+			Capping:UPDATE_BATTLEFIELD_STATUS()
 		elseif k == "perchar" then
 			if CappingCharDB then
 				CappingCharDB = nil
@@ -1122,21 +1101,24 @@ function ShowOptions(a1, id)
 	end
 	CappingDD.initialize = function(this, lvl)
 		if lvl == 1 then
-			if type(barid) == "number" then
-				local bname = bars[barid].name
+			if menuToken then
+				local bar = CheckActive(menuToken)
+				if not bar then return end
+				local bname = bar.name
 				info.isTitle = true
 				AddButton(lvl, bname)
-				if bname == winter then
-					AddExecute(lvl, L["Cancel Timer"], "canceltimer", barid)
-				elseif not activebars[bname] then
-					AddExecute(lvl, _G.ENTER_BATTLE, "enterbattle", barid)
-					AddExecute(lvl, _G.LEAVE_QUEUE, "leavequeue", barid)
-				else
-					AddExecute(lvl, L["Send to BG"], "reportbg", barid)
-					AddExecute(lvl, L["Send to SAY"], "reportsay", barid)
-					AddExecute(lvl, L["Cancel Timer"], "canceltimer", barid)
+				local queue = currentq[bname]
+				if queue and queue.token == menuToken and not queue.used then
+					if queue.status == "confirm" then AddExecute(lvl, _G.ENTER_BATTLE, "enterbattle", menuToken) end
+					if queue.status == "queued" or queue.size == 0 then AddExecute(lvl, _G.LEAVE_QUEUE, "leavequeue", menuToken) end
+				elseif not queue then
+					if activebars[bname] then
+						AddExecute(lvl, L["Send to BG"], "reportbg", menuToken)
+						AddExecute(lvl, L["Send to SAY"], "reportsay", menuToken)
+					end
+					AddExecute(lvl, L["Cancel Timer"], "canceltimer", menuToken)
 				end
-				
+
 				info.isTitle = true
 				AddButton(lvl, " ")
 				AddExecute(lvl, _G.GAMEOPTIONS_MENU, "showoptions")

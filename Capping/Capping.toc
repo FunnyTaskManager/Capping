@@ -1,6 +1,6 @@
-## Interface: 30300
+## Interface: 50400
 ## Title: Capping
-## Author: TotalPackage
+## Author: Sirus
 ## Notes: |@Version: 2@|Battleground timers and other goodies.
 ## Version: 3.3.006
 

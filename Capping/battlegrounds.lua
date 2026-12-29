@@ -11,10 +11,29 @@ local UnitIsEnemy, UnitName, GetTime, SendAddonMessage = UnitIsEnemy, UnitName, 
 local GetWorldStateUIInfo = GetWorldStateUIInfo
 local assaulted, claimed, defended, taken = L["has assaulted"], L["claims the"], L["has defended the"], L["has taken the"]
 
+local function GroupUnit(index)
+	if IsInRaid() then return "raid"..index end
+	return index == 1 and "player" or "party"..(index - 1)
+end
+
+local function IsMember(sender)
+	if not sender or sender == pname then return false end
+	local raid = IsInRaid()
+	for i = 1, GetNumGroupMembers() do
+		local unit = GroupUnit(i)
+		local name, realm = UnitName(unit)
+		local rosterName = raid and GetRaidRosterInfo(i)
+		if sender == rosterName or (name and (sender == name or (realm and realm ~= "" and sender == name.."-"..realm))) then
+			return not UnitIsUnit(unit, "player")
+		end
+	end
+	return false
+end
+
 local GetBattlefieldScore, GetNumBattlefieldScores = GetBattlefieldScore, GetNumBattlefieldScores
 local function GetClassByName(name, faction)  -- retrieves a player's class by name
 	for i = 1, GetNumBattlefieldScores(), 1 do
-		local iname, _, _, _, _, ifaction, _, _, _, iclass, _, _ = GetBattlefieldScore(i)
+		local iname, _, _, _, _, ifaction, _, _, iclass, _, _ = GetBattlefieldScore(i)
 		if ifaction == faction and gsub(iname or "blah", "-(.+)", "") == name then
 			return iclass
 		end
@@ -56,11 +75,11 @@ do  -- POI handling
 	for k, v in pairs(poicons) do
 		if k ~= "path" then
 			if k ~= "tower" then
-				v[1], v[2], v[3], v[4] = WorldMap_GetPOITextureCoords(v[1])
-				v[5], v[6], v[7], v[8] = WorldMap_GetPOITextureCoords(v[5])
+				v[1], v[2], v[3], v[4] = GetPOITextureCoords(v[1])
+				v[5], v[6], v[7], v[8] = GetPOITextureCoords(v[5])
 			else
-				v[2], v[1], v[3], v[4] = WorldMap_GetPOITextureCoords(v[1])
-				v[6], v[5], v[7], v[8] = WorldMap_GetPOITextureCoords(v[5])
+				v[2], v[1], v[3], v[4] = GetPOITextureCoords(v[1])
+				v[6], v[5], v[7], v[8] = GetPOITextureCoords(v[5])
 			end
 		end
 	end
@@ -93,21 +112,23 @@ do  -- POI handling
 		ntime = bgcaptime  -- cap time
 		skipkeep = nokeep  -- workaround for IoC keep
 		nodestates = { }
-		for i = 1, GetNumMapLandmarks(), 1 do
-			local name, _, ti = GetMapLandmarkInfo(i)
-			nodestates[name] = getnodetype(ti)
+		local area = C_Map.GetBestMapForUnit("player")
+		for i = 1, GetNumMapLandmarks(area) do
+			local name, _, ti = GetMapLandmarkInfo(i, area)
+			if name and ti then nodestates[name] = getnodetype(ti) end
 		end
 		Capping:RegisterTempEvent("WORLD_MAP_UPDATE")
 	end
 	-----------------------------------
 	function Capping:WORLD_MAP_UPDATE()
 	-----------------------------------
-		for i = 1, GetNumMapLandmarks(), 1 do
-			local name, _, ti = GetMapLandmarkInfo(i)
+		local area = C_Map.GetBestMapForUnit("player")
+		for i = 1, GetNumMapLandmarks(area) do
+			local name, _, ti = GetMapLandmarkInfo(i, area)
 			local ns = nodestates[name]
-			if not ns then
+			if name and ti and not ns then
 				nodestates[name] = getnodetype(ti)
-			elseif ns ~= "none" then
+			elseif ti and ns and ns ~= "none" then
 				local nodetype, prevstate = strmatch(ns, "(%a+)(%d+)")
 				if tonumber(prevstate) ~= ti then
 					if ti == poicons[nodetype][11] then
@@ -134,6 +155,33 @@ do  -- POI handling
 end
 
 -----------------------------------------------------------
+local carrierButtons = {}
+local function RefreshCarrier(button)
+	if InCombatLockdown() then return end
+	if button:GetAttribute("state-capping") == "combat" then button:SetAttribute("state-capping", nil) end
+	local name = button.car
+	button:SetAttribute("macrotext", name and "/targetexact [nocombat] "..name or "")
+	button:SetShown(name ~= nil)
+end
+
+function Capping:CarrierName(text)
+	if type(text) ~= "string" then return end
+	local name = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h(.-)|h", "%1"):gsub("^|3%-1%((.-)%)$", "%1")
+	if #name <= 128 and name:match("^[%a\128-\255][%a%d\128-\255'%-]*$") then return name end
+end
+
+function Capping:SetCarrierTarget(button, name)
+	button.car = name
+	button.display:SetShown(name ~= nil)
+	RefreshCarrier(button)
+end
+
+function Capping:ClearCarrierTargets()
+	for _, button in ipairs(carrierButtons) do
+		self:SetCarrierTarget(button, nil)
+	end
+end
+
 function Capping:CreateCarrierButton(name, w, h, postclick)  -- create common secure button
 -----------------------------------------------------------
 	self.CarrierOnEnter = self.CarrierOnEnter or function(this)
@@ -144,15 +192,31 @@ function Capping:CreateCarrierButton(name, w, h, postclick)  -- create common se
 	self.CarrierOnLeave = self.CarrierOnLeave or function(this)
 		this:SetBackdropColor(0, 0, 0, 0)
 	end
-	local b = CreateFrame("Button", name, UIParent, "SecureActionButtonTemplate")
+	local b = CreateFrame("Button", name, UIParent, "SecureActionButtonTemplate,SecureHandlerStateTemplate")
 	b:SetWidth(w)
 	b:SetHeight(h)
 	b:RegisterForClicks("LeftButtonUp")
+	b:SetAttribute("useOnKeyDown", false)
 	b:SetAttribute("type1", "macro")
-	b:SetAttribute("macrotext", "")
+	b:SetAttribute("_onstate-capping", [[
+		if newstate == "combat" then
+			self:SetAttribute("macrotext", "")
+			self:Hide(true)
+		end
+	]])
+	RegisterStateDriver(b, "capping", "[combat] combat; peace")
+	b:RegisterEvent("PLAYER_REGEN_ENABLED")
+	b:SetScript("OnEvent", RefreshCarrier)
+	b.display = CreateFrame("Frame", nil, UIParent)
+	b.display:SetAllPoints(b)
+	b.display:EnableMouse(false)
+	carrierButtons[#carrierButtons + 1] = b
+	self:SetCarrierTarget(b, nil)
 	b:SetBackdrop(self.backdrop)
 	b:SetBackdropColor(0, 0, 0, 0)
-	b:SetScript("PostClick", postclick)
+	b:SetScript("PostClick", function(button, mouse)
+		if mouse == "LeftButton" and button.car and button:IsShown() and not InCombatLockdown() then postclick(button) end
+	end)
 	b:SetScript("OnEnter", self.CarrierOnEnter)
 	b:SetScript("OnLeave", self.CarrierOnLeave)
 	return b
@@ -187,11 +251,11 @@ do
 			--------------------------------------
 				local currenttime = GetTime()
 				
-				local _, _, text3 = GetWorldStateUIInfo(currentbg)
+				local _, _, _, text3 = GetWorldStateUIInfo(currentbg)
 				local base, score, smax = strmatch(text3 or "", lookup[2 + currentbg])
 				local ABases, AScore, MaxScore = tonumber(base), tonumber(score), tonumber(smax) or 2000
 				
-				_, _, text3 = GetWorldStateUIInfo(currentbg + 1)
+				_, _, _, text3 = GetWorldStateUIInfo(currentbg + 1)
 				base, score, smax = strmatch(text3 or "", lookup[2 + currentbg])
 				local HBases, HScore = tonumber(base), tonumber(score)
 				
@@ -239,15 +303,18 @@ end
 ------------------------------------------------ Alterac Valley ---------------------------------------------------
 function Capping:StartAV()
 --------------------------
-	if not self.AVAssaults then
+	if not self.AVSync then
 		pname = pname or UnitName("player")
 		---------------------------
 		function Capping:AVQuests(event)
 		---------------------------
 			if not self.db.avquest then return end
-			local target = UnitName("target")
-			if event == "GOSSIP_SHOW" or event == "QUEST_PROGRESS" then
-				if target == L["Smith Regzar"] or target == L["Murgot Deepforge"] then
+			local target = UnitName("npc") or UnitName("target")
+			local smith = target == L["Smith Regzar"] or target == L["Murgot Deepforge"]
+			if not smith and target ~= L["Primalist Thurloga"] and target ~= L["Arch Druid Renferal"]
+				and target ~= L["Stormpike Ram Rider Commander"] and target ~= L["Frostwolf Wolf Rider Commander"] then return end
+			if event == "GOSSIP_SHOW" then
+				if smith then
 					-- Open Quest to Smith or Murgot
 					if GetGossipOptions() and strmatch(GetGossipOptions(), L["Upgrade to"] ) then
 						SelectGossipOption(1)
@@ -291,17 +358,8 @@ function Capping:StartAV()
 		function Capping:AVSync(prefix, message, chan, sender)
 		------------------------------------------------------
 			if prefix ~= "cap" or type(sender) ~= "string" or sender == pname or type(message) ~= "string" or #message > 255 then return end
-			if chan ~= "BATTLEGROUND" and chan ~= "WHISPER" then return end
-			local member = false
-			for i = 1, GetNumRaidMembers() do
-				local name, realm = UnitName("raid"..i)
-				local rosterName = GetRaidRosterInfo(i)
-				if sender == rosterName or (name and (sender == name or (realm and realm ~= "" and sender == name.."-"..realm))) then
-					member = true
-					break
-				end
-			end
-			if not member then return end
+			if chan ~= "INSTANCE_CHAT" and chan ~= "BATTLEGROUND" and chan ~= "WHISPER" then return end
+			if not IsMember(sender) then return end
 			local now = GetTime()
 			local function ValidTimer(name, duration, elapsed, color)
 				if not name or not duration or not elapsed or duration <= 0 or elapsed < 0 or elapsed >= duration then return false end
@@ -345,7 +403,7 @@ function Capping:StartAV()
 		-------------------------
 		function Capping:SyncAV()
 		-------------------------
-			SendAddonMessage("cap", "r", "BATTLEGROUND")
+			SendAddonMessage("cap", "r", "INSTANCE_CHAT")
 		end
 	end
 	
@@ -360,6 +418,14 @@ end
 
 
 local ef, ResetCarrier
+function Capping:GetEotSFlagChange(text)
+	if type(text) ~= "string" then return end
+	local name = strmatch(text, L["^(.+) has taken the flag!"])
+	if name == "L'Alliance" then return false, true end
+	if name then return self:CarrierName(name) or false end
+	if strmatch(text, L["dropped"]) then return false end
+	if strmatch(text, L["captured the"]) or strmatch(text, taken) then return false, true end
+end
 ------------------------------------------------ Eye of the Storm -------------------------------------------------
 function Capping:StartEotS()
 ----------------------------
@@ -369,12 +435,20 @@ function Capping:StartEotS()
 		local function SetEotSCarrierAttribute()
 			ef:SetAlpha(1)
 			ef:SetFrameStrata("HIGH")
-			ef:SetPoint("LEFT", UIParent, "BOTTOMLEFT", AlwaysUpFrame1:GetRight() - 14, AlwaysUpFrame1:GetBottom() + 8.5)
-			ef:SetAttribute("macrotext", format("/target %s", carrier or ""))
+			ef:ClearAllPoints()
+			local right = AlwaysUpFrame1 and AlwaysUpFrame1:GetRight()
+			local bottom = AlwaysUpFrame1 and AlwaysUpFrame1:GetBottom()
+			if right and bottom then
+				ef:SetPoint("LEFT", UIParent, "BOTTOMLEFT", right - 14, bottom + 8.5)
+			else
+				ef:SetPoint("TOP", UIParent, "TOP", 0, -70)
+			end
+			ef.display:SetFrameStrata("HIGH")
 		end
 		-- resets carrier display
 		ResetCarrier = function(captured)
-			carrier, ef.faction, ef.car = nil, nil, nil
+			carrier, ef.faction = nil, nil
+			self:SetCarrierTarget(ef, nil)
 			eftext:SetText("")
 			eficon:Hide()
 			if captured then
@@ -385,30 +459,22 @@ function Capping:StartEotS()
 		end
 		local function CarrierOnClick(this)
 			if IsControlKeyDown() and carrier then
-				SendChatMessage(format(L["%s's flag carrier: %s (%s)"], this.faction, carrier, cclass), "BATTLEGROUND")
+				SendChatMessage(format(L["%s's flag carrier: %s (%s)"], this.faction, carrier, cclass or UNKNOWN), "INSTANCE_CHAT")
 			end
 		end
 		-- parse battleground messages
 		local function EotSFlag(a1, faction)
-			local name = strmatch(a1, L["^(.+) has taken the flag!"])
-			if name then
-				if name == "L'Alliance" then  -- frFR
-					ResetCarrier(true)
-				else
-					cclass = GetClassByName(name, faction)
-					carrier, ef.car = name, true
-					ef.faction = (faction == 0 and _G.FACTION_HORDE) or _G.FACTION_ALLIANCE
-					ef:SetAlpha(0.6)
-					eftext:SetFormattedText("|cff%s%s|r", classcolor[cclass or "PRIEST"] or classcolor.PRIEST, carrier or "")
-					eficon:SetTexture((faction == 0 and "Interface\\WorldStateFrame\\HordeFlag") or "Interface\\WorldStateFrame\\AllianceFlag")
-					eficon:Show()
-					self:CheckCombat(SetEotSCarrierAttribute)
-				end
-			elseif strmatch(a1, L["dropped"]) then
-				ResetCarrier()
-			elseif strmatch(a1, L["captured the"]) or strmatch(a1, taken) then
-				ResetCarrier(true)
-			end
+			local name, captured = self:GetEotSFlagChange(a1)
+			if name == nil then return end
+			if not name then ResetCarrier(captured) return end
+			carrier = name
+			cclass = GetClassByName(carrier, faction)
+			ef.faction = (faction == 0 and _G.FACTION_HORDE) or _G.FACTION_ALLIANCE
+			eftext:SetFormattedText("|cff%s%s|r", classcolor[cclass or "PRIEST"] or classcolor.PRIEST, carrier)
+			eficon:SetTexture((faction == 0 and "Interface\\WorldStateFrame\\HordeFlag") or "Interface\\WorldStateFrame\\AllianceFlag")
+			eficon:Show()
+			self:SetCarrierTarget(ef, carrier)
+			self:CheckCombat(SetEotSCarrierAttribute)
 		end
 		--------------------------------
 		function Capping:HFlagUpdate(a1)
@@ -422,17 +488,16 @@ function Capping:StartEotS()
 		end
 		
 		ef = self:CreateCarrierButton("CappingEotSFrame", 132, 18, CarrierOnClick)
-		eficon = ef:CreateTexture(nil, "ARTWORK")  -- flag icon
+		eficon = ef.display:CreateTexture(nil, "ARTWORK")  -- flag icon
 		eficon:SetPoint("TOPLEFT", ef, "TOPLEFT", 0, 1)
 		eficon:SetPoint("BOTTOMRIGHT", ef, "BOTTOMLEFT", 20, -1)
 
-		eftext = self:CreateText(ef, 13, "LEFT", eficon, 22, 0, ef, 0, 0)  -- carrier text
+		eftext = self:CreateText(ef.display, 13, "LEFT", eficon, 22, 0, ef, 0, 0)  -- carrier text
 		ef.text = eftext
 
 		self:AddFrameToHide(ef)  -- add to the tohide list to hide when bg is over
 	end
 	
-	ef:Show()
 	ResetCarrier()
 	
 	-- setup for final score estimation (2 for EotS)
@@ -477,18 +542,9 @@ function Capping:StartIoC()
 		function Capping:IoCSync(prefix, message, chan, sender)  -- only sync for siege engine timer
 		-------------------------------------------------------
 			if type(sender) ~= "string" or sender == pname or type(message) ~= "string" or #message > 255 then return end
-			if chan ~= "BATTLEGROUND" and chan ~= "RAID" and chan ~= "WHISPER" then return end
+			if chan ~= "INSTANCE_CHAT" and chan ~= "BATTLEGROUND" and chan ~= "RAID" and chan ~= "WHISPER" then return end
 			if prefix ~= "cap" and prefix ~= "Cap" and prefix ~= "DBMv4-Mod" then return end
-			local member = false
-			for i = 1, GetNumRaidMembers() do
-				local name, realm = UnitName("raid"..i)
-				local rosterName = GetRaidRosterInfo(i)
-				if sender == rosterName or (name and (sender == name or (realm and realm ~= "" and sender == name.."-"..realm))) then
-					member = true
-					break
-				end
-			end
-			if not member then return end
+			if not IsMember(sender) then return end
 			if prefix == "cap" or prefix == "Cap" then
 				local f = self:GetBar(siege)
 				if (not f or not f:IsShown()) and message then
@@ -517,11 +573,11 @@ function Capping:StartIoC()
 				if strmatch(a1, L["seaforium bombs"]) or strmatch(a1, L["It's broken"]) then
 					local faction = (strmatch(a2, L["Goblin"]) and "horde") or "alliance"
 					self:StartBar(siege, 183, 183, siegeicon, faction)
-					SendAddonMessage("cap", faction == "alliance" and "a1" or "h1", "BATTLEGROUND")
+					SendAddonMessage("cap", faction == "alliance" and "a1" or "h1", "INSTANCE_CHAT")
 				elseif strmatch(a1, L["halfway"]) then
 					local faction = (strmatch(a2, L["Goblin"]) and "horde") or "alliance"
 					self:StartBar(siege, 183, 92, siegeicon, faction)
-					SendAddonMessage("cap", faction == "alliance" and "a2" or "h2", "BATTLEGROUND")
+					SendAddonMessage("cap", faction == "alliance" and "a2" or "h2", "INSTANCE_CHAT")
 				end
 			else  -- check target
 				local name, _, icon, _, _, duration, endtime = UnitBuff("target", 1)
@@ -529,7 +585,7 @@ function Capping:StartIoC()
 					local remain, faction = endtime - GetTime(), strlower(UnitFactionGroup("target"))
 					if remain < 5 then return end
 					self:StartBar(siege, 183, remain, siegeicon, faction)
-					SendAddonMessage("Cap", format("%s%d", strsub(faction, 1, 1), remain), "BATTLEGROUND")
+					SendAddonMessage("Cap", format("%s%d", strsub(faction, 1, 1), remain), "INSTANCE_CHAT")
 				end
 			end
 		end
@@ -559,27 +615,26 @@ function Capping:StartWSG()
 		-- updates a carrier's frame secure stuff, button will be slightly transparent if button cannot update (in combat)
 		local function SetWSGCarrierAttribute()
 			af:SetAlpha(1)
-			af:SetAttribute("macrotext", format("/target %s", acarrier or ""))
 			--af:SetPoint("LEFT", UIParent, "BOTTOMLEFT", AlwaysUpFrame2:GetRight() + 38, AlwaysUpFrame2:GetTop())
 			af:SetPoint("LEFT", UIParent, "BOTTOMLEFT", WorldStateTopCenterFrameLeftBar:GetLeft() - 38, WorldStateTopCenterFrameLeftBar:GetBottom() - 32)
 			hf:SetAlpha(1)
-			hf:SetAttribute("macrotext", format("/target %s", hcarrier or ""))
 			hf:SetPoint("LEFT", UIParent, "BOTTOMLEFT", WorldStateTopCenterFrameRightBar:GetLeft(), WorldStateTopCenterFrameRightBar:GetBottom() - 32)
 		end
 		local function SetCarrier(faction, carrier, class)  -- setup carrier frames
+			carrier = self:CarrierName(carrier)
 			if not faction or faction == 0 then
-				hcarrier, hclass, hf.car = carrier, class, carrier
+				hcarrier, hclass = carrier, class
+				self:SetCarrierTarget(hf, carrier)
 				hftext:SetFormattedText("|cff%s%s|r", classcolor[class or "PRIEST"] or classcolor.PRIEST, carrier or "")
 				hhealth = 0
 				hftexthp:SetText((carrier and unknownhp) or "")
-				hf:SetAlpha(0.6)
 			end
 			if not faction or faction == 1 then
-				acarrier, aclass, af.car = carrier, class, carrier
+				acarrier, aclass = carrier, class
+				self:SetCarrierTarget(af, carrier)
 				aftext:SetFormattedText("|cff%s%s|r", classcolor[class or "PRIEST"] or classcolor.PRIEST, carrier or "")
 				ahealth = 0
 				aftexthp:SetText((carrier and unknownhp) or "")
-				af:SetAlpha(0.6)
 			end
 			Capping:CheckCombat(SetWSGCarrierAttribute)
 		end
@@ -600,22 +655,22 @@ function Capping:StartWSG()
 		end
 		local function ScanRaid(friendcarrier, enemycarrier, enemyfaction, enemytext)  -- function to get carriers' health
 			local efound, ffound
-			for i = 1, GetNumRaidMembers(), 1 do
+			for i = 1, GetNumGroupMembers(), 1 do
 				-- scan each raid member's target to check for enemy carrier's health
 				if enemycarrier and not efound then
-					local t = "raid"..i.."target"
+					local t = GroupUnit(i).."target"
 					if UnitIsEnemy(t, "player") and UnitName(t) == enemycarrier then
 						local hp = UpdateHealth(enemyfaction, t, nil)
 						found, efound = 0, true
 						if synctime + 1.5 < GetTime() then
-							SendAddonMessage("cap", hp, "BATTLEGROUND")
+							SendAddonMessage("cap", hp, "INSTANCE_CHAT")
 							synctime = GetTime()
 						end
 					end
 				end
 				-- scan own raid to get own carrier's health
-				if friendcarrier and not ffound and UnitName("raid"..i) == friendcarrier then
-					UpdateHealth(playerfaction, "raid"..i, nil)
+				if friendcarrier and not ffound and UnitName(GroupUnit(i)) == friendcarrier then
+					UpdateHealth(playerfaction, GroupUnit(i), nil)
 					ffound = true
 				end
 			end
@@ -629,19 +684,19 @@ function Capping:StartWSG()
 		local function CarrierOnClick(this)  -- sends basic carrier info to battleground chat
 			if IsControlKeyDown() then
 				local carrier, class = acarrier, aclass
-				if this.faction == "Horde" then
+				if this == hf then
 					carrier, class = hcarrier, hclass
 				end
 				if carrier then
-					SendChatMessage(format(L["%s's flag carrier: %s (%s)"], this.faction, carrier, class), "BATTLEGROUND")
+					SendChatMessage(format(L["%s's flag carrier: %s (%s)"], this.faction, carrier, class or UNKNOWN), "INSTANCE_CHAT")
 				end
 			end
 		end
 		local function CreateWSGFrame()  -- create all frames
 			local function CreateCarrierFrame(faction)  -- create carriers' frames
 				local b = self:CreateCarrierButton("CappingTarget"..faction, 132, 18, CarrierOnClick)
-				local text = self:CreateText(b, 14, "LEFT", b, 29, 0, b, 0, 0)
-				local texthp = self:CreateText(b, 10, "RIGHT", b, -4, 0, b, 28 - b:GetWidth(), 0)
+				local text = self:CreateText(b.display, 14, "LEFT", b, 29, 0, b, 0, 0)
+				local texthp = self:CreateText(b.display, 10, "RIGHT", b, -4, 0, b, 28 - b:GetWidth(), 0)
 				b.faction = (faction == "Alliance" and _G.FACTION_ALLIANCE) or _G.FACTION_HORDE
 				b.text = text
 				self:AddFrameToHide(b)
@@ -650,7 +705,8 @@ function Capping:StartWSG()
 			af, aftext, aftexthp = CreateCarrierFrame("Alliance")
 			hf, hftext, hftexthp = CreateCarrierFrame("Horde")
 
-			af:SetScript("OnUpdate", function(this, a1)
+			local function UpdateCarriers(this, a1)
+				if this == hf.display and af.display:IsShown() then return end
 				elap = elap + a1
 				if (acarrier or hcarrier) and (elap > 1) then  -- health check and display
 					elap = 0
@@ -660,13 +716,13 @@ function Capping:StartWSG()
 						ScanRaid(hcarrier, acarrier, "Alliance", aftexthp)
 					end
 				end
-			end)
+			end
+			af.display:SetScript("OnUpdate", UpdateCarriers)
+			hf.display:SetScript("OnUpdate", UpdateCarriers)
 			CreateCarrierFrame, CreateWSGFrame = nil, nil
 		end
 		local abuff, hbuff = GetSpellInfo(23335), GetSpellInfo(23333)
 		self.WSGBulk = function()  -- stuff to do at the beginning of every wsg, but after combat
-			af:Show()
-			hf:Show()
 			SetCarrier()
 
 			self:RegisterTempEvent("CHAT_MSG_BG_SYSTEM_HORDE", "WSGHorde")
@@ -676,17 +732,17 @@ function Capping:StartWSG()
 			prevtime = nil
 			self:WSGEnd()
 			
-			for i = 1, GetNumRaidMembers(), 1 do  -- check own team carrier on start
-				for j = 1, UnitExists("raid"..i) and 32 or 0, 1 do
-					local bname = UnitBuff("raid"..i, j)
+			for i = 1, GetNumGroupMembers(), 1 do
+				for j = 1, UnitExists(GroupUnit(i)) and 32 or 0, 1 do
+					local bname = UnitBuff(GroupUnit(i), j)
 					if not bname then break end
 					if bname == abuff or bname == hbuff then
-						SetCarrier((playerfaction == "Alliance" and 1) or 0, UnitName("raid"..i), select(2, UnitClass("raid"..i)))
+						SetCarrier((playerfaction == "Alliance" and 1) or 0, UnitName(GroupUnit(i)), select(2, UnitClass(GroupUnit(i))))
 						break
 					end
 				end
 			end
-			SendAddonMessage("cap", "rcar", "BATTLEGROUND")  -- request enemy carrier
+			SendAddonMessage("cap", "rcar", "INSTANCE_CHAT")
 		end
 		--------------------------------
 		function Capping:WSGAlliance(a1)
@@ -724,13 +780,14 @@ function Capping:StartWSG()
 		-------------------------------------------------------
 		function Capping:WSGSync(prefix, message, chan, sender)
 		-------------------------------------------------------
-			if prefix ~= "cap" or sender == pname then return end
+			if prefix ~= "cap" or type(message) ~= "string" or not IsMember(sender) or (chan ~= "WHISPER" and chan ~= "INSTANCE_CHAT" and chan ~= "BATTLEGROUND") then return end
 			local synchp = tonumber(message)
+			if synchp and (synchp < 0 or synchp > 100) then return end
 			if synchp then
 				synctime = GetTime()
 				found = 0
 				UpdateHealth((playerfaction == "Alliance" and "Horde") or "Alliance", nil, synchp)
-			elseif message then
+			elseif message ~= "" and not message:find("[%c%s|]") then
 				if message == "rcar" then
 					if playerfaction == "Alliance" and hcarrier then
 						SendAddonMessage("cap", hcarrier, "WHISPER", sender)
@@ -782,8 +839,9 @@ function Capping:StartWintergrasp()
 			all[k], all[k + 1], all[k + 2] = true, true, true
 		end
 		function Capping:WinterAssault()  -- scans POI landmarks for changes in wall textures
-			for i = 1, GetNumMapLandmarks(), 1 do
-				local name, _, textureIndex, x, y = GetMapLandmarkInfo(i)
+			local area = C_Map.GetBestMapForUnit("player")
+			for i = 1, GetNumMapLandmarks(area) do
+				local name, _, textureIndex, x, y = GetMapLandmarkInfo(i, area)
 				local tindex = floor(x * 10000).."_"..floor(y * 10000)
 				local ti = walls[tindex]
 				if (ti and ti ~= textureIndex) or (not ti and wallid[tindex]) then
@@ -798,8 +856,9 @@ function Capping:StartWintergrasp()
 		end
 	end
 	walls = { }
-	for i = 1, GetNumMapLandmarks(), 1 do
-		local _, _, textureIndex, x, y = GetMapLandmarkInfo(i)
+	local area = C_Map.GetBestMapForUnit("player")
+	for i = 1, GetNumMapLandmarks(area) do
+		local _, _, textureIndex, x, y = GetMapLandmarkInfo(i, area)
 		local tindex = floor(x * 10000).."_"..floor(y * 10000)
 		if wallid[tindex] then
 			walls[tindex] = textureIndex
