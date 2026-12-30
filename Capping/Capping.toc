@@ -1,7 +1,8 @@
 ## Interface: 50400
+## X-SIRUS-VERSION: 1
 ## Title: Capping
 ## Author: Sirus
-## Notes: |@Version: 2@|Battleground timers and other goodies.
+## Notes: Battleground timers and other goodies.
 ## Version: 3.3.006
 
 ## SavedVariables: CappingDB
